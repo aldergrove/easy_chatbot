@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <title>Yksinkertainen FAQ-chatbot</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 40px auto;
+        }
+
+        #chat-container {
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            padding: 16px;
+            height: 400px;
+            overflow-y: auto;
+            margin-bottom: 12px;
+            background: #fafafa;
+        }
+
+        .message {
+            margin-bottom: 8px;
+        }
+
+        .user {
+            font-weight: bold;
+        }
+
+        .bot {
+            margin-left: 8px;
+        }
+
+        #input-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        #user-input {
+            flex: 1;
+            padding: 6px;
+        }
+
+        #send-btn {
+            padding: 6px 12px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+<h1>Chatbot (yksinkertainen FAQ)</h1>
+
+<div id="chat-container"></div>
+
+<div id="input-row">
+    <input id="user-input" type="text" placeholder="Kirjoita kysymyksesi..." />
+    <button id="send-btn">Lähetä</button>
+</div>
+
+<script>
+    // 1. "Tietokanta" – tänne lisäät kysymys–vastaus-pareja
+    const knowledgeBase = [
+        {
+            keywords: ["terve", "hei", "moi"],
+            answer: "Hei! Olen yksinkertainen FAQ-chatbot. Kysy mitä haluat palvelustamme."
+        },
+        {
+            keywords: ["aukiolo", "aukioloajat", "milloin olette auki"],
+            answer: "Olemme avoinna arkisin klo 9–17."
+        },
+        {
+            keywords: ["yhteys", "yhteystiedot", "sähköposti"],
+            answer: "Meihin saa yhteyden sähköpostilla osoitteesta asiakaspalvelu@example.com."
+        }
+    ];
+
+    // 2. Etsitään vastaus käyttäjän viestiin
+    function findAnswer(message) {
+        const lower = message.toLowerCase();
+
+        // käydään läpi kaikki "tietokannan" kohdat
+        for (const item of knowledgeBase) {
+            // jos jokin avainsana esiintyy viestissä, palautetaan vastaus
+            if (item.keywords.some(keyword => lower.includes(keyword))) {
+                return item.answer;
+            }
+        }
+
+        // jos mitään ei löytynyt:
+        return "En osaa vielä vastata tähän kysymykseen. Kokeile muotoilla se toisin tai lisää uusi vastaus koodiin.";
+    }
+
+    // 3. Chat-käyttöliittymä
+    const chatContainer = document.getElementById("chat-container");
+    const userInput = document.getElementById("user-input");
+    const sendBtn = document.getElementById("send-btn");
+
+    function addMessage(sender, text) {
+        const div = document.createElement("div");
+        div.classList.add("message");
+        div.innerHTML = `<span class="${sender === "Sinä" ? "user" : "bot"}">${sender}:</span> ${text}`;
+        chatContainer.appendChild(div);
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+
+    function handleSend() {
+        const text = userInput.value.trim();
+        if (!text) return;
+
+        // käyttäjän viesti
+        addMessage("Sinä", text);
+
+        // botin vastaus
+        const answer = findAnswer(text);
+        addMessage("Botti", answer);
+
+        userInput.value = "";
+        userInput.focus();
+    }
+
+    sendBtn.addEventListener("click", handleSend);
+    userInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            handleSend();
+        }
+    });
+
+    // Tervehdys alussa
+    addMessage("Botti", "Tervetuloa! Kysy jotain, niin yritän vastata.");
+</script>
+</body>
+</html>
