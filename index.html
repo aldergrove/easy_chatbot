@@ -2,19 +2,24 @@
 <html lang="fi">
 <head>
     <meta charset="UTF-8">
-    <title>Yksinkertainen FAQ-chatbot</title>
+    <title>FAQ-chatbot v2</title>
     <style>
         body {
             font-family: Arial, sans-serif;
-            max-width: 600px;
+            max-width: 800px;
             margin: 40px auto;
+            line-height: 1.4;
+        }
+
+        h1 {
+            margin-bottom: 8px;
         }
 
         #chat-container {
             border: 1px solid #ccc;
             border-radius: 4px;
             padding: 16px;
-            height: 400px;
+            height: 320px;
             overflow-y: auto;
             margin-bottom: 12px;
             background: #fafafa;
@@ -29,12 +34,13 @@
         }
 
         .bot {
-            margin-left: 8px;
+            font-weight: bold;
         }
 
         #input-row {
             display: flex;
             gap: 8px;
+            margin-bottom: 24px;
         }
 
         #user-input {
@@ -42,14 +48,69 @@
             padding: 6px;
         }
 
-        #send-btn {
+        button {
             padding: 6px 12px;
             cursor: pointer;
+        }
+
+        /* Tietokannan muokkauslomake */
+        #kb-editor {
+            border-top: 1px solid #ddd;
+            padding-top: 16px;
+        }
+
+        #kb-editor h2 {
+            font-size: 18px;
+            margin-bottom: 8px;
+        }
+
+        .field {
+            margin-bottom: 8px;
+        }
+
+        .field label {
+            display: block;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .field input[type="text"],
+        .field textarea {
+            width: 100%;
+            padding: 6px;
+            box-sizing: border-box;
+        }
+
+        #kb-info {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 8px;
+        }
+
+        #kb-list {
+            font-size: 13px;
+            background: #f5f5f5;
+            border-radius: 4px;
+            padding: 8px;
+            max-height: 150px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+
+        .kb-item {
+            margin-bottom: 4px;
         }
     </style>
 </head>
 <body>
-<h1>Chatbot (yksinkertainen FAQ)</h1>
+<h1>FAQ-chatbot v2</h1>
+<p>
+    Tämä versio osaa:
+</p>
+<ul>
+    <li>vastata kysymyksiin avainsanojen perusteella</li>
+    <li>tallentaa uusia kysymys–vastaus-pareja selaimen muistiin (localStorage)</li>
+</ul>
 
 <div id="chat-container"></div>
 
@@ -58,12 +119,37 @@
     <button id="send-btn">Lähetä</button>
 </div>
 
+<div id="kb-editor">
+    <h2>Lisää uusi kysymys–vastaus tietokantaan</h2>
+    <p id="kb-info">
+        Avainsanat: käytetään vastausten etsimiseen. Kirjoita 1–5 sanaa tai lyhyttä fraasia pilkulla erotettuna.
+        Esimerkiksi: <strong>aukiolo, aukioloajat, milloin olette auki</strong>.
+    </p>
+
+    <div class="field">
+        <label for="kb-keywords">Avainsanat (pilkulla eroteltuna):</label>
+        <input id="kb-keywords" type="text" placeholder="esim. hinta, hinnoittelu, paljonko maksaa" />
+    </div>
+
+    <div class="field">
+        <label for="kb-answer">Vastaus:</label>
+        <textarea id="kb-answer" rows="3" placeholder="Kirjoita tähän vastaus, jonka botti antaa."></textarea>
+    </div>
+
+    <button id="kb-add-btn">Lisää tietokantaan</button>
+    <button id="kb-reset-btn" style="margin-left:8px;">Nollaa ja palauta oletustietokanta</button>
+
+    <div id="kb-list"></div>
+</div>
+
 <script>
-    // 1. "Tietokanta" – tänne lisäät kysymys–vastaus-pareja
-    const knowledgeBase = [
+    const STORAGE_KEY = "faqChatbotKnowledgeBase_v2";
+
+    // Oletustietokanta – ladataan, jos localStoragessa ei ole vielä mitään
+    const defaultKnowledgeBase = [
         {
             keywords: ["terve", "hei", "moi"],
-            answer: "Hei! Olen yksinkertainen FAQ-chatbot. Kysy mitä haluat palvelustamme. Voit kysyä esimerkiksi aukioloajoista tai yhteystiedoista."
+            answer: "Hei! Olen FAQ-chatbot. Kysy mitä haluat palvelustamme."
         },
         {
             keywords: ["aukiolo", "aukioloajat", "milloin olette auki"],
@@ -75,31 +161,88 @@
         }
     ];
 
-    // 2. Etsitään vastaus käyttäjän viestiin
+    let knowledgeBase = [];
+
+    function loadKnowledgeBase() {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+            knowledgeBase = [...defaultKnowledgeBase];
+            return;
+        }
+        try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                knowledgeBase = parsed;
+            } else {
+                knowledgeBase = [...defaultKnowledgeBase];
+            }
+        } catch (e) {
+            console.error("Tietokannan lataus epäonnistui, käytetään oletusta:", e);
+            knowledgeBase = [...defaultKnowledgeBase];
+        }
+    }
+
+    function saveKnowledgeBase() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(knowledgeBase));
+        renderKnowledgeBaseList();
+    }
+
+    // Näytetään tietokannan sisältö pienenä listana
+    function renderKnowledgeBaseList() {
+        const container = document.getElementById("kb-list");
+        if (!knowledgeBase.length) {
+            container.textContent = "Tietokanta on tyhjä.";
+            return;
+        }
+
+        container.innerHTML = "<strong>Tietokannan sisältö:</strong><br>";
+        knowledgeBase.forEach((item, index) => {
+            const div = document.createElement("div");
+            div.classList.add("kb-item");
+            const keywordsText = item.keywords.join(", ");
+            div.textContent = (index + 1) + ". [" + keywordsText + "] → " + item.answer;
+            container.appendChild(div);
+        });
+    }
+
+    // Etsitään paras vastaus: lasketaan, kuinka moni avainsana osuu viestiin
     function findAnswer(message) {
         const lower = message.toLowerCase();
+        let bestScore = 0;
+        let bestItem = null;
 
-        // käydään läpi kaikki "tietokannan" kohdat
         for (const item of knowledgeBase) {
-            // jos jokin avainsana esiintyy viestissä, palautetaan vastaus
-            if (item.keywords.some(keyword => lower.includes(keyword))) {
-                return item.answer;
+            let score = 0;
+            for (const keyword of item.keywords) {
+                const kw = keyword.toLowerCase().trim();
+                if (!kw) continue;
+                if (lower.includes(kw)) {
+                    score++;
+                }
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                bestItem = item;
             }
         }
 
-        // jos mitään ei löytynyt:
-        return "En osaa vielä vastata tähän kysymykseen. Kokeile muotoilla se toisin tai lisää uusi vastaus koodiin.";
+        if (bestItem && bestScore > 0) {
+            return bestItem.answer;
+        }
+
+        return "En osaa vielä vastata tähän kysymykseen. Voit lisätä sopivan vastauksen alempana olevaan tietokantaan.";
     }
 
-    // 3. Chat-käyttöliittymä
+    // Chat-käyttöliittymä
     const chatContainer = document.getElementById("chat-container");
     const userInput = document.getElementById("user-input");
     const sendBtn = document.getElementById("send-btn");
 
-    function addMessage(sender, text) {
+    function addMessage(sender, text, senderClass) {
         const div = document.createElement("div");
         div.classList.add("message");
-        div.innerHTML = `<span class="${sender === "Sinä" ? "user" : "bot"}">${sender}:</span> ${text}`;
+        const labelClass = senderClass || (sender === "Sinä" ? "user" : "bot");
+        div.innerHTML = `<span class="${labelClass}">${sender}:</span> ${text}`;
         chatContainer.appendChild(div);
         chatContainer.scrollTop = chatContainer.scrollHeight;
     }
@@ -108,12 +251,9 @@
         const text = userInput.value.trim();
         if (!text) return;
 
-        // käyttäjän viesti
-        addMessage("Sinä", text);
-
-        // botin vastaus
+        addMessage("Sinä", text, "user");
         const answer = findAnswer(text);
-        addMessage("Botti", answer);
+        addMessage("Botti", answer, "bot");
 
         userInput.value = "";
         userInput.focus();
@@ -126,8 +266,52 @@
         }
     });
 
-    // Tervehdys alussa
-    addMessage("Botti", "Tervetuloa! Kysy jotain, niin yritän vastata.");
+    // Tietokannan muokkauslomake
+    const kbKeywordsInput = document.getElementById("kb-keywords");
+    const kbAnswerInput = document.getElementById("kb-answer");
+    const kbAddBtn = document.getElementById("kb-add-btn");
+    const kbResetBtn = document.getElementById("kb-reset-btn");
+
+    kbAddBtn.addEventListener("click", () => {
+        const rawKeywords = kbKeywordsInput.value.trim();
+        const answer = kbAnswerInput.value.trim();
+
+        if (!rawKeywords || !answer) {
+            alert("Anna sekä avainsanat että vastaus.");
+            return;
+        }
+
+        const keywords = rawKeywords
+            .split(",")
+            .map(k => k.trim())
+            .filter(k => k.length > 0);
+
+        if (!keywords.length) {
+            alert("Avainsanoja ei tunnistettu. Kirjoita vähintään yksi sana pilkulla erotettuna.");
+            return;
+        }
+
+        knowledgeBase.push({ keywords, answer });
+        saveKnowledgeBase();
+
+        kbKeywordsInput.value = "";
+        kbAnswerInput.value = "";
+        alert("Uusi kysymys–vastaus lisätty tietokantaan.");
+    });
+
+    kbResetBtn.addEventListener("click", () => {
+        if (!confirm("Haluatko varmasti nollata tietokannan ja palauttaa oletussisällön?")) {
+            return;
+        }
+        knowledgeBase = [...defaultKnowledgeBase];
+        saveKnowledgeBase();
+        alert("Tietokanta nollattu. Oletussisältö palautettu.");
+    });
+
+    // Alustus
+    loadKnowledgeBase();
+    renderKnowledgeBaseList();
+    addMessage("Botti", "Tervetuloa! Kysy jotain, niin yritän vastata. Voit myös lisätä uusia vastauksia sivun alaosassa.", "bot");
 </script>
 </body>
 </html>
